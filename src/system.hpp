@@ -1444,7 +1444,7 @@ struct UsbGadget
                 {
                     LogMsg(Logger::Error, "Image file size is too small (",
                            imageSize, " bytes) for: ", path);
-                    return -1;
+                    return -2;
                 }
                 echoToFile(funcMassStorageDir / "lun.0/cdrom",
                            (imgType == 1) ? "1" : "0");
@@ -1731,8 +1731,7 @@ struct UsbGadget
                             usbVirtualHub == "12062000" ||
                             usbVirtualHub == "12021000")
 #else
-                        if (usbVirtualHub == "ci_hdrc" ||
-                            usbVirtualHub == "1e6a0000" ||
+                        if (usbVirtualHub == "1e6a0000" ||
                             usbVirtualHub == "12011000" ||
                             usbVirtualHub == "12060000")
 #endif
