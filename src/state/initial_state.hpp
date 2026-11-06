@@ -45,9 +45,7 @@ struct InitialState : public BasicStateT<InitialState>
         addProcessInterface(event);
         addServiceInterface(event, isLegacy);
 
-#ifndef MULTI_HOST_DEFAULT_MODE
         addGlobalLocalMountService(event);
-#endif
 
         return std::make_unique<ReadyState>(machine);
     }

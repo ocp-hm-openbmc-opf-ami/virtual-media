@@ -34,8 +34,10 @@
 #include <thread>
 #include <variant>
 #define USB_VMEDIA_NAME_SIZE 29
+#ifndef MULTI_HOST_DEFAULT_MODE
 static std::map<std::string, std::atomic<bool>> retryThreadCreatedMap;
 static std::atomic<bool> is_reconnecting;
+#endif
 
 /* Global variables to track which service (VirtualMedia or VirtualMedia1) this
  * process is */
@@ -902,6 +904,7 @@ inline std::string getPathWithoutFileName(const std::string& path)
     return "";           // If no delimiter found, return empty string
 }
 
+#ifndef MULTI_HOST_DEFAULT_MODE
 inline int isSamePath()
 {
     if ((creds[0] != NULL) && (creds[1] != NULL))
@@ -923,6 +926,9 @@ inline int isSamePath()
         return 0;
     }
 }
+#endif
+
+#ifndef MULTI_HOST_DEFAULT_MODE
 inline int isMountedPathAccessible(const std::string& path, int timeoutSeconds)
 {
     std::atomic<int> isStatfsDone(0); // Unique atomic flag for each thread
@@ -960,6 +966,9 @@ inline int isMountedPathAccessible(const std::string& path, int timeoutSeconds)
 
     return true;
 }
+#endif
+
+#ifndef MULTI_HOST_DEFAULT_MODE
 static bool isFileAccessible(const std::string& path)
 {
     return fs::exists(path); // Check if the file exists
@@ -989,6 +998,8 @@ static bool getActiveStatus(const std::string& objectPath)
         return false;
     }
 }
+#endif
+
 static int extractSlotNumber(const std::string& path)
 {
     // Find the position of the last underscore
@@ -1034,6 +1045,7 @@ static uint8_t extractSessionId(const std::string& infoStr)
     }
 }
 
+#ifndef MULTI_HOST_DEFAULT_MODE
 static bool retryMount(const std::string& localMountPath,
                        unsigned int maxRetries, unsigned int retryDelay)
 {
@@ -1137,6 +1149,9 @@ static bool retryMount(const std::string& localMountPath,
     creds[slotNumber] = nullptr;
     return false; // Failed to mount after all retries
 }
+#endif
+
+#ifndef MULTI_HOST_DEFAULT_MODE
 inline void handleUnmountAndRetry(const std::string& path, int slotNumber)
 {
     auto bus = sdbusplus::bus::new_system();
@@ -1190,6 +1205,7 @@ inline void handleUnmountAndRetry(const std::string& path, int slotNumber)
 
 inline void mountMonitorThread(std::string path)
 {
+#ifndef MULTI_HOST_DEFAULT_MODE
     int slotNumber = extractSlotNumber(path);
     std::string mountPath = getMountDirPrefix() + path;
 
@@ -1256,7 +1272,9 @@ inline void mountMonitorThread(std::string path)
         }
         std::this_thread::sleep_for(std::chrono::seconds(5));
     }
+#endif
 }
+#endif
 
 static void sleep_ms(int milliseconds)
 {
@@ -1303,6 +1321,37 @@ struct UsbGadget
         }
 #endif
         return prefix;
+    }
+
+    // True if any mass-storage gadget is still bound (another slot active).
+    static bool anyActiveMassStorageGadget()
+    {
+        const fs::path gadgetRoot = "/sys/kernel/config/usb_gadget";
+        std::error_code ec;
+        if (!fs::exists(gadgetRoot, ec))
+        {
+            return false;
+        }
+        for (const auto& entry : fs::directory_iterator(gadgetRoot, ec))
+        {
+            if (ec)
+            {
+                break;
+            }
+            if (entry.path().filename().string().rfind("mass-storage", 0) != 0)
+            {
+                continue;
+            }
+            // A bound (active) gadget has a non-empty UDC value.
+            std::ifstream udcFile(entry.path() / "UDC");
+            std::string udc;
+            std::getline(udcFile, udc);
+            if (!udc.empty())
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
   public:
@@ -1632,6 +1681,7 @@ struct UsbGadget
                     {
                         if (creds[slotNumber]->getUrl().find("https://") != 0)
                         { // To create monitor thread for CIFS/NFS
+#ifndef MULTI_HOST_DEFAULT_MODE
                             if ((isSamePath() != 1) || is_reconnecting.load())
                             {
                                 is_reconnecting.store(false);
@@ -1639,6 +1689,7 @@ struct UsbGadget
                                                           mountpath);
                                 monitorThread.detach();
                             }
+#endif
                         }
                     }
                 }
@@ -1894,7 +1945,12 @@ struct UsbGadget
             activeSessons.erase(name);
             // Log the media unmount event
             eventLogSupport("OpenBMC.0.1.MediaUnmount");
-            powerSaveMode(POWER_SAVE_MODE_ENABLE);
+            // Power save is a global USB switch; re-enable only when no other
+            // gadget is still bound, else other active slots disconnect.
+            if (!anyActiveMassStorageGadget())
+            {
+                powerSaveMode(POWER_SAVE_MODE_ENABLE);
+            }
         }
 
         const std::array<const char*, 6> dirs = {
