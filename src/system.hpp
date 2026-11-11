@@ -21,6 +21,7 @@
 #include <sdbusplus/exception.hpp>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cerrno>
 #include <chrono>
@@ -31,6 +32,7 @@
 #include <regex>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <variant>
 #define USB_VMEDIA_NAME_SIZE 29
@@ -869,6 +871,45 @@ inline int detectImageType(const std::string& filePath)
     }
 
     return (std::string_view(buffer, 5) == "CD001") ? 1 : 0;
+}
+
+/* Image stores served through the Local interface: eMMC and SD card */
+inline constexpr std::array<std::string_view, 2> localMediaStores{
+    "/tmp/lmedia/", "/tmp/sdmedia/"};
+
+inline bool isLocalMediaPath(std::string_view path)
+{
+    return std::ranges::any_of(
+        localMediaStores,
+        [path](std::string_view store) { return path.starts_with(store); });
+}
+
+/* Rejects images that escape their store through ".." or symlinks */
+inline bool isInsideLocalMediaStore(const std::string& path)
+{
+    for (std::string_view store : localMediaStores)
+    {
+        if (!path.starts_with(store))
+        {
+            continue;
+        }
+        std::error_code ec;
+        const fs::path resolvedStore = fs::canonical(fs::path(store), ec);
+        if (ec)
+        {
+            return false;
+        }
+        const fs::path resolvedPath = fs::canonical(path, ec);
+        if (ec)
+        {
+            return false;
+        }
+        const fs::path relative =
+            resolvedPath.lexically_relative(resolvedStore);
+        return !relative.empty() && relative != fs::path(".") &&
+               *relative.begin() != fs::path("..");
+    }
+    return false;
 }
 
 /* Returns slot number if ejected, -1 otherwise */

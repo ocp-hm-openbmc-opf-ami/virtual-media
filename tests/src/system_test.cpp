@@ -401,6 +401,82 @@ TEST(DetectImageType, MissingFileReturnsError)
 }
 
 //=============================================================================
+// Local Media Store Tests (eMMC /tmp/lmedia, SD card /tmp/sdmedia)
+//=============================================================================
+
+TEST(LocalMediaStore, AcceptsEmmcAndSdCardPrefixes)
+{
+    EXPECT_TRUE(isLocalMediaPath("/tmp/lmedia/image.iso"));
+    EXPECT_TRUE(isLocalMediaPath("/tmp/sdmedia/image.iso"));
+    EXPECT_FALSE(isLocalMediaPath("/tmp/lmediax/image.iso"));
+    EXPECT_FALSE(isLocalMediaPath("/tmp/sdmedia"));
+    EXPECT_FALSE(isLocalMediaPath("/var/tmp/image.iso"));
+    EXPECT_FALSE(isLocalMediaPath("https://host/image.iso"));
+}
+
+TEST(LocalMediaStore, AcceptsRegularFileInsideSdCardStore)
+{
+    const fs::path file = "/tmp/sdmedia/ut-inside.img";
+    std::error_code ec;
+    fs::create_directories(file.parent_path(), ec);
+    {
+        std::ofstream ofs(file, std::ios::binary | std::ios::trunc);
+        ofs << "data";
+    }
+
+    EXPECT_TRUE(isInsideLocalMediaStore(file.string()));
+
+    fs::remove(file, ec);
+}
+
+TEST(LocalMediaStore, RejectsParentDirectoryTraversal)
+{
+    const fs::path outside = "/tmp/ut-sdmedia-outside.img";
+    std::error_code ec;
+    fs::create_directories("/tmp/sdmedia", ec);
+    {
+        std::ofstream ofs(outside, std::ios::binary | std::ios::trunc);
+        ofs << "data";
+    }
+
+    const std::string escaped = "/tmp/sdmedia/../ut-sdmedia-outside.img";
+    EXPECT_TRUE(isLocalMediaPath(escaped));
+    EXPECT_FALSE(isInsideLocalMediaStore(escaped));
+
+    fs::remove(outside, ec);
+}
+
+TEST(LocalMediaStore, RejectsSymlinkEscapingSdCardStore)
+{
+    const fs::path outside = "/tmp/ut-sdmedia-target.img";
+    const fs::path link = "/tmp/sdmedia/ut-escape.img";
+    std::error_code ec;
+    fs::create_directories(link.parent_path(), ec);
+    {
+        std::ofstream ofs(outside, std::ios::binary | std::ios::trunc);
+        ofs << "data";
+    }
+    fs::remove(link, ec);
+    fs::create_symlink(outside, link, ec);
+    ASSERT_FALSE(ec) << ec.message();
+
+    EXPECT_FALSE(isInsideLocalMediaStore(link.string()));
+
+    fs::remove(link, ec);
+    fs::remove(outside, ec);
+}
+
+TEST(LocalMediaStore, RejectsMissingFileAndStoreRoot)
+{
+    std::error_code ec;
+    fs::create_directories("/tmp/sdmedia", ec);
+
+    EXPECT_FALSE(isInsideLocalMediaStore("/tmp/sdmedia/ut-missing.img"));
+    EXPECT_FALSE(isInsideLocalMediaStore("/tmp/sdmedia/"));
+    EXPECT_FALSE(isInsideLocalMediaStore("/var/tmp/image.img"));
+}
+
+//=============================================================================
 // Eject Status Detection Tests
 //=============================================================================
 

@@ -524,7 +524,7 @@ fs::path ActivatingState::getImagePath(const std::string& imageUrl)
 
 bool ActivatingState::isLocalFile(const std::string& imagePath)
 {
-    return imagePath.starts_with("/tmp/lmedia/");
+    return isLocalMediaPath(imagePath);
 }
 
 std::unique_ptr<BasicState> ActivatingState::mountLocalFile()
@@ -551,6 +551,15 @@ std::unique_ptr<BasicState> ActivatingState::mountLocalFile()
         return std::make_unique<ReadyState>(machine,
                                             std::errc::invalid_argument,
                                             "Path must be a regular file");
+    }
+
+    if (!isInsideLocalMediaStore(machine.getTarget()->imgUrl))
+    {
+        LogMsg(Logger::Error, "Local file resolves outside its media store: ",
+               machine.getTarget()->imgUrl);
+        return std::make_unique<ReadyState>(
+            machine, std::errc::permission_denied,
+            "Local file must stay inside its media store");
     }
 
     // Check file permissions

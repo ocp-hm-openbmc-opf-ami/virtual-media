@@ -414,8 +414,7 @@ struct InitialState : public BasicStateT<InitialState>
                             const std::string& mountedPath =
                                 machine->getTarget()->imgUrl;
 
-                            if (mountedPath.starts_with("/tmp/lmedia/") &&
-                                std::filesystem::exists(mountedPath))
+                            if (isLocalMediaPath(mountedPath))
                             {
                                 LogMsg(Logger::Error,
                                        "Local mount already active on slot: ",
@@ -430,14 +429,15 @@ struct InitialState : public BasicStateT<InitialState>
                         }
                     }
                 }
-                if (!localPath.starts_with("/tmp/lmedia/"))
+                if (!isLocalMediaPath(localPath))
                 {
                     LogMsg(Logger::Error,
-                           "Local file must be in /tmp/lmedia directory: ",
+                           "Local file must be in /tmp/lmedia or "
+                           "/tmp/sdmedia directory: ",
                            localPath);
                     throw sdbusplus::exception::SdBusError(
                         EINVAL, "Local media redirection only allowed from "
-                                "/tmp/lmedia directory");
+                                "/tmp/lmedia or /tmp/sdmedia directory");
                 }
                 // Validate local file exists
                 if (!std::filesystem::exists(localPath))
@@ -456,6 +456,15 @@ struct InitialState : public BasicStateT<InitialState>
                     throw sdbusplus::exception::SdBusError(
                         EINVAL,
                         ("File must be a regular file: " + localPath).c_str());
+                }
+
+                if (!isInsideLocalMediaStore(localPath))
+                {
+                    LogMsg(Logger::Error,
+                           "Local file resolves outside its media store: ",
+                           localPath);
+                    throw sdbusplus::exception::SdBusError(
+                        EACCES, "Local file must stay inside its media store");
                 }
 
                 // Detect image type (CD/HD) for LMedia redirection
@@ -525,8 +534,7 @@ struct InitialState : public BasicStateT<InitialState>
                         const std::string& mountedPath =
                             machine->getTarget()->imgUrl;
 
-                        if (mountedPath.starts_with("/tmp/lmedia/") &&
-                            std::filesystem::exists(mountedPath))
+                        if (isLocalMediaPath(mountedPath))
                         {
                             LogMsg(Logger::Info,
                                    "Unmounting local file: ", mountedPath,
@@ -562,8 +570,7 @@ struct InitialState : public BasicStateT<InitialState>
                         const std::string& mountedPath =
                             machine->getTarget()->imgUrl;
 
-                        if (mountedPath.starts_with("/tmp/lmedia/") &&
-                            std::filesystem::exists(mountedPath))
+                        if (isLocalMediaPath(mountedPath))
                         {
                             return slotName + ":" + mountedPath;
                         }
