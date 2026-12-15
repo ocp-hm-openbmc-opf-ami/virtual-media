@@ -771,6 +771,64 @@ TEST_F(ActivatingStateFixture, OnEnterProxy_LocalFileSuccessRemainsActivating)
     fs::remove(file, ec);
 }
 
+TEST_F(ActivatingStateFixture, OnEnterProxy_SdCardStoreFileRemainsActivating)
+{
+    namespace fs = std::filesystem;
+
+    fs::path file = fs::path{"/tmp/sdmedia"} / "vm_sd_ok.img";
+    std::error_code ec;
+    fs::create_directories(file.parent_path(), ec);
+    {
+        std::ofstream ofs(file, std::ios::binary | std::ios::trunc);
+        ofs << "dummy";
+    }
+    fs::permissions(file, fs::perms::owner_read | fs::perms::owner_write, ec);
+
+    mp.mode = Configuration::Mode::proxy;
+    setTarget(file.string(), /*rw=*/false);
+
+    ActivatingState s{machine};
+    auto next = s.onEnter();
+
+    // nbdkit present → nullptr (remains activating); absent → ReadyState
+    if (next != nullptr)
+    {
+        EXPECT_EQ(next->getStateName(), "ReadyState");
+    }
+
+    fs::remove(file, ec);
+}
+
+TEST_F(ActivatingStateFixture,
+       OnEnterProxy_SdCardSymlinkEscapeReturnsReadyState)
+{
+    namespace fs = std::filesystem;
+
+    const fs::path outside = "/tmp/ut-activating-outside.img";
+    const fs::path link = "/tmp/sdmedia/ut-activating-escape.img";
+    std::error_code ec;
+    fs::create_directories(link.parent_path(), ec);
+    {
+        std::ofstream ofs(outside, std::ios::binary | std::ios::trunc);
+        ofs << "dummy";
+    }
+    fs::remove(link, ec);
+    fs::create_symlink(outside, link, ec);
+    ASSERT_FALSE(ec) << ec.message();
+
+    mp.mode = Configuration::Mode::proxy;
+    setTarget(link.string(), /*rw=*/false);
+
+    ActivatingState s{machine};
+    auto next = s.onEnter();
+
+    ASSERT_NE(next, nullptr);
+    EXPECT_EQ(next->getStateName(), "ReadyState");
+
+    fs::remove(link, ec);
+    fs::remove(outside, ec);
+}
+
 // ---------------------------------------------------------------
 // Proxy mode: NON-LOCAL success (requires nbd-client present)
 // Expected: stay in ActivatingState (return nullptr)

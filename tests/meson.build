@@ -59,6 +59,7 @@ tests = {
   'utils'		: 'src/utils_test.cpp',
   'credentials'	: 'src/credentials_test.cpp',
   'system'		: 'src/system_test.cpp',
+  'sd_card'		: 'src/sd_card_test.cpp',
   'configuration'	: 'src/configuration_test.cpp',
   'nfs'			: 'src/nfs_test.cpp' ,
   'smb'			: 'src/smb_test.cpp',
@@ -109,6 +110,12 @@ foreach name, src_file : tests
   elif name == 'system'
     # system_test.cpp defines creds[], g_serviceName, g_basePath itself; no stubs needed
     sources += []
+  elif name == 'sd_card'
+    sources += [
+      '../src/resources.cpp',
+      'src/configuration_globals.cpp',
+      'src/creds_stub.cpp',
+    ]
   else
     # events, basic_state, utils, nfs, smb, etc.
     sources += ['src/configuration_globals.cpp', 'src/creds_stub.cpp']

@@ -1,5 +1,6 @@
 #include "configuration.hpp"
 #include "logger.hpp"
+#include "sd_card.hpp"
 #include "state_machine.hpp"
 #include "system.hpp"
 #include "vm_interface.hpp"
@@ -80,6 +81,18 @@ class App
                 entry->emitUdevStateChangeEvent(device, change);
             }
         });
+
+#ifndef MULTI_HOST_DEFAULT_MODE
+        try
+        {
+            sdCardMonitor = std::make_unique<sdcard::SdCardMonitor>(ioc);
+            sdCardMonitor->run();
+        }
+        catch (const std::exception& e)
+        {
+            LogMsg(Logger::Error, "SD card startup setup failed: ", e.what());
+        }
+#endif
     }
 
     void run()
@@ -98,6 +111,7 @@ class App
     }
 
   private:
+    std::unique_ptr<sdcard::SdCardMonitor> sdCardMonitor;
     boost::container::flat_map<std::string,
                                std::shared_ptr<MountPointStateMachine>>
         mpsm;
