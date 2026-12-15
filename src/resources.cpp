@@ -1,6 +1,17 @@
 #include "resources.hpp"
 
 #include "interfaces/mount_point_state_machine.hpp"
+#include "sd_card.hpp"
+
+namespace sdcard
+{
+
+bool isSdCardType(std::string_view type)
+{
+    return type == "SD";
+}
+
+} // namespace sdcard
 
 namespace resource
 {
